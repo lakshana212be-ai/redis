@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Redis Cache Lab</title>
+<style>
+*{box-sizing:border-box}body{font-family:system-ui,sans-serif;background:#f4f6f8;color:#192b37;margin:0;padding:30px 16px}
+main{max-width:760px;margin:auto}h1{font-size:2.1rem;margin:8px 0}p{line-height:1.55;color:#475569}
+.panel{background:white;border:1px solid #dfe5eb;border-radius:15px;padding:22px;margin:18px 0}
+label{display:block;font-weight:600;margin-bottom:6px}input{width:100%;padding:10px;border:1px solid #aab5c1;border-radius:8px;font:inherit}
+.actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:14px}button{cursor:pointer;font:inherit;font-weight:600;border:0;border-radius:8px;padding:12px 16px;background:#a52e3c;color:#fff}button.secondary{background:#253c50}button:disabled{opacity:.5;cursor:wait}
+.metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}.metric{background:#f4f6f8;padding:14px;border-radius:9px}.metric span{display:block;font-size:.85rem;color:#475569}.metric strong{font-size:1.5rem;display:block;margin-top:5px}
+code,pre{font-family:ui-monospace,monospace}pre{background:#192b37;color:#e6edf4;padding:16px;border-radius:8px;overflow:auto}#status{font-size:.9rem;min-height:1.4em}
+</style></head>
+<body><main>
+<h1>Redis Cache Lab</h1>
+<p>Compare an uncached API request with the cache-aside implementation. Cache TTL: {{ ttl }} seconds. Simulated database workload: {{ delay }} ms.</p>
+<section class="panel">
+<label for="product">Product ID (1–1000)</label><input id="product" type="number" value="1" min="1" max="1000">
+<div class="actions"><button class="secondary" id="uncached">Request without cache</button><button id="cached">Request with Redis</button></div>
+<p id="status" role="status">Make two cached requests to observe a miss followed by a hit.</p>
+<div class="metrics"><div class="metric"><span>Last source</span><strong id="source">—</strong></div><div class="metric"><span>Server time</span><strong id="server">—</strong></div><div class="metric"><span>Browser time</span><strong id="client">—</strong></div></div>
+<pre id="payload">Response will appear here.</pre>
+</section>
+<p>For reproducible P95/P99 measurements, run <code>python benchmark.py</code> from the project directory.</p></main>
+<script>
+const el = (id) => document.getElementById(id);
+async function run(cached) {
+  const id = Number(el('product').value);
+  if (!Number.isInteger(id) || id < 1 || id > 1000) { el('status').textContent='Enter a valid product ID.'; return; }
+  el('cached').disabled = el('uncached').disabled = true;
+  el('status').textContent='Requesting…';
+  try {
+    const start=performance.now();
+    const res=await fetch('/api/products/'+id+(cached?'':'/uncached'),{cache:'no-store'});
+    const data=await res.json();
+    el('client').textContent=(performance.now()-start).toFixed(2)+' ms';
+    el('server').textContent=(res.headers.get('X-Server-Time-Ms')||'—')+' ms';
+    el('source').textContent=res.headers.get('X-Cache')||'—';
+    el('payload').textContent=JSON.stringify(data,null,2);
+    el('status').textContent=res.ok?'Response received.':'Request returned HTTP '+res.status;
+  } catch(e) { el('status').textContent='Request failed: '+e.message; }
+  finally { el('cached').disabled = el('uncached').disabled = false; }
+}
+el('cached').onclick=()=>run(true);el('uncached').onclick=()=>run(false);
+</script></body></html>
